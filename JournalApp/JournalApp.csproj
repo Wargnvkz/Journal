@@ -38,9 +38,9 @@
     <Exec Command="powershell -ExecutionPolicy Bypass -File Update-Version.ps1" />
   </Target>
   <PropertyGroup>
-    <Version>1.0.0.239</Version>
-    <AssemblyVersion>1.0.0.239</AssemblyVersion>
-    <FileVersion>1.0.0.239</FileVersion>
-    <AssemblyInformationalVersion>1.0.0.239</AssemblyInformationalVersion>
+    <Version>1.0.0.245</Version>
+    <AssemblyVersion>1.0.0.245</AssemblyVersion>
+    <FileVersion>1.0.0.245</FileVersion>
+    <AssemblyInformationalVersion>1.0.0.245</AssemblyInformationalVersion>
   </PropertyGroup>
 </Project>

@@ -161,21 +161,37 @@ namespace JournalApp
                                 m.Shift.GetShiftNumber() == CurrentFilter.ShiftNumber
                             : true
                         )
-                        &&
+
+                    );
+
+                    IQueryable<JournalDB.Favorite> favlist = null;
+
+                    if (!string.IsNullOrEmpty(CurrentFilter.ContainsText) || CurrentFilter.IsFavorite.HasValue)
+                    {
+                        favlist = from f in Database.Favorites
+                                  join msg in Database.Messages on f.MessageID equals msg.MessageID
+                                  where msg.JournalTypeID == parameters.JournalTypeID && f.UserID == parameters.UserID
+                                  select f;
+                    }
+
+                    if (!string.IsNullOrEmpty(CurrentFilter.ContainsText) && favlist != null)
+                    {
+                        var msgWithText = msgcurrent.FindAll(m =>
                         (
                             !string.IsNullOrEmpty(CurrentFilter.ContainsText)
                             ?
-                                m.MessageText.Contains(CurrentFilter.ContainsText)
+                                m.MessageText?.Contains(CurrentFilter.ContainsText) ?? false
                             : true
                         )
-                    );
+                        );
+                        favlist = favlist.Where(m => m.Note.Contains(CurrentFilter.ContainsText));
+                        var favIDs = favlist.Select(f => f.MessageID).ToList();
+                        var msgFavWithText = msgcurrent.Where(m => favIDs.Contains(m.MessageID)).ToList();
+                        msgcurrent = msgWithText.Union(msgFavWithText).Distinct().ToList();
+                    }
 
-                    if (CurrentFilter.IsFavorite.HasValue)
+                    if (CurrentFilter.IsFavorite.HasValue && favlist != null)
                     {
-                        var favlist = from f in Database.Favorites
-                                      join msg in Database.Messages on f.MessageID equals msg.MessageID
-                                      where msg.JournalTypeID == parameters.JournalTypeID && f.UserID == parameters.UserID
-                                      select f;
                         if (CurrentFilter.IsFavorite.Value)
                         {
                             var favIDs = favlist.Select(f => f.MessageID).ToList();
