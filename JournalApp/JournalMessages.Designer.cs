@@ -33,6 +33,8 @@
             splitContainer1 = new SplitContainer();
             tlpMessagesCurrent = new TableLayoutPanel();
             pnlSearchCurrent = new Panel();
+            lblFavorites = new Label();
+            cbFilterFavorite = new ComboBox();
             lblTextSearchCaption = new Label();
             txbTextSearch = new TextBox();
             btnSearch = new Button();
@@ -95,7 +97,7 @@
             splitContainer1.Panel2.Controls.Add(tlpMessagesPermanent);
             splitContainer1.Panel2.Controls.Add(pnlSearchPermanent);
             splitContainer1.Size = new Size(1420, 480);
-            splitContainer1.SplitterDistance = 726;
+            splitContainer1.SplitterDistance = 750;
             splitContainer1.SplitterWidth = 8;
             splitContainer1.TabIndex = 0;
             splitContainer1.SplitterMoved += splitContainer1_SplitterMoved;
@@ -116,13 +118,15 @@
             tlpMessagesCurrent.Name = "tlpMessagesCurrent";
             tlpMessagesCurrent.RowCount = 1;
             tlpMessagesCurrent.RowStyles.Add(new RowStyle(SizeType.Absolute, 306F));
-            tlpMessagesCurrent.Size = new Size(724, 407);
+            tlpMessagesCurrent.Size = new Size(748, 407);
             tlpMessagesCurrent.TabIndex = 1;
             tlpMessagesCurrent.Resize += tlpMessages_Resize;
             // 
             // pnlSearchCurrent
             // 
             pnlSearchCurrent.BackColor = SystemColors.Control;
+            pnlSearchCurrent.Controls.Add(lblFavorites);
+            pnlSearchCurrent.Controls.Add(cbFilterFavorite);
             pnlSearchCurrent.Controls.Add(lblTextSearchCaption);
             pnlSearchCurrent.Controls.Add(txbTextSearch);
             pnlSearchCurrent.Controls.Add(btnSearch);
@@ -136,8 +140,26 @@
             pnlSearchCurrent.Dock = DockStyle.Top;
             pnlSearchCurrent.Location = new Point(0, 0);
             pnlSearchCurrent.Name = "pnlSearchCurrent";
-            pnlSearchCurrent.Size = new Size(724, 71);
+            pnlSearchCurrent.Size = new Size(748, 71);
             pnlSearchCurrent.TabIndex = 2;
+            // 
+            // lblFavorites
+            // 
+            lblFavorites.AutoSize = true;
+            lblFavorites.Location = new Point(503, 44);
+            lblFavorites.Name = "lblFavorites";
+            lblFavorites.Size = new Size(61, 15);
+            lblFavorites.TabIndex = 11;
+            lblFavorites.Text = "Закладки:";
+            // 
+            // cbFilterFavorite
+            // 
+            cbFilterFavorite.FormattingEnabled = true;
+            cbFilterFavorite.Items.AddRange(new object[] { "Все", "Закладки", "Не в закладнках" });
+            cbFilterFavorite.Location = new Point(570, 41);
+            cbFilterFavorite.Name = "cbFilterFavorite";
+            cbFilterFavorite.Size = new Size(89, 23);
+            cbFilterFavorite.TabIndex = 10;
             // 
             // lblTextSearchCaption
             // 
@@ -154,12 +176,12 @@
             txbTextSearch.Location = new Point(535, 12);
             txbTextSearch.MaximumSize = new Size(250, 0);
             txbTextSearch.Name = "txbTextSearch";
-            txbTextSearch.Size = new Size(182, 23);
+            txbTextSearch.Size = new Size(206, 23);
             txbTextSearch.TabIndex = 8;
             // 
             // btnSearch
             // 
-            btnSearch.Location = new Point(503, 40);
+            btnSearch.Location = new Point(665, 41);
             btnSearch.Name = "btnSearch";
             btnSearch.Size = new Size(75, 23);
             btnSearch.TabIndex = 7;
@@ -237,7 +259,7 @@
             tlpMessagesPermanent.RowCount = 2;
             tlpMessagesPermanent.RowStyles.Add(new RowStyle(SizeType.Absolute, 800F));
             tlpMessagesPermanent.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            tlpMessagesPermanent.Size = new Size(684, 420);
+            tlpMessagesPermanent.Size = new Size(660, 420);
             tlpMessagesPermanent.TabIndex = 0;
             tlpMessagesPermanent.Resize += tlpMessages_Resize;
             // 
@@ -248,7 +270,7 @@
             pnlSearchPermanent.Dock = DockStyle.Top;
             pnlSearchPermanent.Location = new Point(0, 0);
             pnlSearchPermanent.Name = "pnlSearchPermanent";
-            pnlSearchPermanent.Size = new Size(684, 58);
+            pnlSearchPermanent.Size = new Size(660, 58);
             pnlSearchPermanent.TabIndex = 1;
             // 
             // pnlFilterPermanent
@@ -412,5 +434,7 @@
         private Button btnPinnedSearch;
         private Label lblTextSearchCaption;
         private TextBox txbTextSearch;
+        private Label lblFavorites;
+        private ComboBox cbFilterFavorite;
     }
 }

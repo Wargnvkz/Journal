@@ -51,13 +51,14 @@ namespace JournalApp
             SetDefaultSplitterPosition();
             Load += JournalMessages_Load;
             tlpMessagesCurrent.CellBorderStyle = TableLayoutPanelCellBorderStyle.Single;
+            cbFilterFavorite.SelectedIndex = 0;
         }
 
         private void InitDates()
         {
             var to_dt = DateTime.Today.AddDays(1);
             SelectedEndShiftIncluded = new Shift(to_dt, false);
-            var from_dt = to_dt.AddDays(-14);// to_dt.AddDays(-(int)to_dt.DayOfWeek - 7);// new DateTime(to_dt.Year, to_dt.Month, 1).AddMonths(-1);
+            var from_dt = to_dt.AddDays(-7);// to_dt.AddDays(-(int)to_dt.DayOfWeek - 7);// new DateTime(to_dt.Year, to_dt.Month, 1).AddMonths(-1);
             SelectedStartShift = new Shift(from_dt, false);
             dtpSelectedStartDate.Value = from_dt;
             dtpSelectedEndDateInclude.Value = to_dt;
@@ -168,6 +169,25 @@ namespace JournalApp
                             : true
                         )
                     );
+
+                    if (CurrentFilter.IsFavorite.HasValue)
+                    {
+                        var favlist = from f in Database.Favorites
+                                      join msg in Database.Messages on f.MessageID equals msg.MessageID
+                                      where msg.JournalTypeID == parameters.JournalTypeID && f.UserID == parameters.UserID
+                                      select f;
+                        if (CurrentFilter.IsFavorite.Value)
+                        {
+                            var favIDs = favlist.Select(f => f.MessageID).ToList();
+                            msgcurrent = msgcurrent.Where(m => favIDs.Contains(m.MessageID)).ToList();
+                        }
+                        else
+                        {
+                            var favIDs = favlist.Select(f => f.MessageID).ToList();
+                            msgcurrent = msgcurrent.Where(m => !favIDs.Contains(m.MessageID)).ToList();
+                        }
+                    }
+
 
                     var pinnedSelectedShiftFrom = new Shift(dtpPermanentFrom.Value.Date, false);
                     var pinnedSelectedShiftTo = new Shift(dtpPermanentTo.Value.Date, false).NextShift().NextShift();
@@ -800,6 +820,8 @@ namespace JournalApp
             public int UserID;
             public int ShiftNumber;
             public string ContainsText = string.Empty;
+            public bool? IsFavorite;
+
         }
 
         private void cbPermanentCurrent_CheckedChanged(object sender, EventArgs e)
@@ -879,6 +901,21 @@ namespace JournalApp
                 CurrentFilter.ContainsText = txbTextSearch.Text;
             }
             else { CurrentFilter.ContainsText = string.Empty; }
+
+
+            switch (cbFilterFavorite.SelectedIndex)
+            {
+                case 0:
+                    CurrentFilter.IsFavorite = null;
+                    break;
+                case 1:
+                    CurrentFilter.IsFavorite = true;
+                    break;
+                case 2:
+                    CurrentFilter.IsFavorite = false;
+                    break;
+            }
+
             Refresh();
         }
 

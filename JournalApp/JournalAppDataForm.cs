@@ -82,11 +82,6 @@ namespace JournalApp
         }*/
     }
 
-    public class FormData
-    {
-        public int CurrentUserID;
-    }
-
     public enum ActionEditAllowed
     {
         NoEdit = 0,

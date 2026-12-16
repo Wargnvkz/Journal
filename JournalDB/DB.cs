@@ -17,6 +17,8 @@ namespace JournalDB
         public DbSet<JournalTypeUserTypeRight> JournalTypeUserTypeRights { get; set; }
         public DbSet<Message> Messages { get; set; }
         public DbSet<MessageFile> MessageFiles { get; set; }
+        // добавление в избранное
+        public DbSet<Favorite> Favorites { get; set; }
 
         public static List<User> GetUsersAvailableForComputerName(string ComputerName)
         {

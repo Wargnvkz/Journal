@@ -1,4 +1,5 @@
-﻿using JournalDB;
+﻿using JournalApp.Classes;
+using JournalDB;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -86,7 +87,8 @@ namespace JournalApp
 
         private void GotoMainForm(User user)
         {
-            var mainForm = new MainForm(user.UserID);
+            CurrentUser.UserID = user.UserID;
+            var mainForm = new MainForm();
             this.Hide();
             try
             {

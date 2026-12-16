@@ -41,6 +41,7 @@
             tsmiPinMessage = new ToolStripMenuItem();
             cbPin = new CheckBox();
             lblSavedSign = new Label();
+            cbFavorite = new CheckBox();
             cmsFiles.SuspendLayout();
             cmsMessage.SuspendLayout();
             SuspendLayout();
@@ -165,6 +166,21 @@
             lblSavedSign.Text = "Сохранено";
             lblSavedSign.Visible = false;
             // 
+            // cbFavorite
+            // 
+            cbFavorite.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            cbFavorite.Appearance = Appearance.Button;
+            cbFavorite.Font = new Font("Segoe UI Symbol", 20F, FontStyle.Regular, GraphicsUnit.Point);
+            cbFavorite.ImageAlign = ContentAlignment.TopCenter;
+            cbFavorite.Location = new Point(1031, 1);
+            cbFavorite.Margin = new Padding(0);
+            cbFavorite.Name = "cbFavorite";
+            cbFavorite.Size = new Size(27, 28);
+            cbFavorite.TabIndex = 9;
+            cbFavorite.TextAlign = ContentAlignment.TopCenter;
+            cbFavorite.UseVisualStyleBackColor = true;
+            cbFavorite.CheckedChanged += cbFavorite_CheckedChanged;
+            // 
             // MessageRecordControl
             // 
             AllowDrop = true;
@@ -172,6 +188,7 @@
             AutoScaleMode = AutoScaleMode.Font;
             BackColor = SystemColors.Control;
             ContextMenuStrip = cmsMessage;
+            Controls.Add(cbFavorite);
             Controls.Add(lblSavedSign);
             Controls.Add(cbPin);
             Controls.Add(lblDateTimeCreate);
@@ -205,5 +222,6 @@
         private ToolStripMenuItem tsmiPinMessage;
         private CheckBox cbPin;
         private Label lblSavedSign;
+        private CheckBox cbFavorite;
     }
 }

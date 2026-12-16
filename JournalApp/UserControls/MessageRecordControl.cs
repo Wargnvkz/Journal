@@ -14,6 +14,7 @@ using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using static System.Windows.Forms.VisualStyles.VisualStyleElement;
 using System.Data.Entity;
+using JournalApp.Classes;
 
 namespace JournalApp.UserControls
 {
@@ -69,12 +70,13 @@ namespace JournalApp.UserControls
                 Refresh();
             }
         }
-        public MessageRecordControl(JournalDB.Message msg, bool isPinned, ThemePalette palette)
+        public MessageRecordControl(JournalDB.Message msg, bool isPinned, ThemePalette palette, bool isFavorite = false)
         {
             InitializeComponent();
             MessageID = msg.MessageID;
 
             CurrentPalette = palette;
+            InitNoteControls(); // до Refresh(): он уже пересчитывает высоту
             txbText.Font = isPinned ? palette.PinnedMessageFont : palette.MessageFont;
             txbText.ForeColor = palette.TextPrimary;
             txbText.GotFocus += TxbText_GotFocus;
@@ -94,6 +96,126 @@ namespace JournalApp.UserControls
             saveTimer = new System.Windows.Forms.Timer();
             saveTimer.Interval = SaveDelayMs;
             saveTimer.Tick += SaveTimer_Tick;
+            LoadNote(); // звёздочку и заметку берём из базы (параметр isFavorite больше не нужен)
+
+            // при изменении ширины окна меняются переносы строк
+            int lastWidth = Width;
+            SizeChanged += (s, e) =>
+            {
+                if (Width == lastWidth) return;
+                lastWidth = Width;
+                SetControlHeightByCurrectText();
+                Invalidate();
+            };
+        }
+
+        // ---------- Личная заметка ----------
+        private Label lblNote;
+        private System.Windows.Forms.TextBox txbNote;
+        private System.Windows.Forms.Timer noteTimer;
+        private bool isLoadingNote;
+
+        private void InitNoteControls()
+        {
+            lblNote = new Label
+            {
+                AutoSize = true,
+                Text = "🔒 Моя заметка (видна только вам)",
+                ForeColor = CurrentPalette.TextSecondary,
+                Left = txbText.Left,
+                Visible = false
+            };
+            txbNote = new System.Windows.Forms.TextBox
+            {
+                Multiline = true,
+                BorderStyle = BorderStyle.FixedSingle,
+                BackColor = Color.FromArgb(255, 248, 225),
+                ForeColor = Color.Black,
+                Font = CurrentPalette.MessageFont,
+                Left = txbText.Left,
+                Width = txbText.Width,
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                Visible = false
+            };
+            Controls.Add(lblNote);
+            Controls.Add(txbNote);
+
+            noteTimer = new System.Windows.Forms.Timer { Interval = SaveDelayMs };
+            noteTimer.Tick += (s, e) => { SaveFavorite(); ShowCheckmark(); };
+
+            txbNote.TextChanged += (s, e) =>
+            {
+                if (isLoadingNote) return;
+                SetControlHeightByCurrectText();
+                lblSavedSign.Visible = true;
+                lblSavedSign.Text = "Изменено";
+                noteTimer.Stop();
+                noteTimer.Start();
+            };
+            txbNote.Leave += (s, e) =>
+            {
+                if (noteTimer.Enabled) { SaveFavorite(); ShowCheckmark(); }
+                // ActiveControl ещё не сменился, поэтому пересчитываем чуть позже
+                if (IsHandleCreated) BeginInvoke((Action)SetControlHeightByCurrectText);
+            };
+            txbNote.MouseWheel += TxbText_MouseWheel;
+        }
+
+        private void LoadNote()
+        {
+            isLoadingNote = true;
+            try
+            {
+                using (var Database = new DB())
+                {
+                    var fav = Database.Favorites.FirstOrDefault(f => f.UserID == CurrentUser.UserID && f.MessageID == MessageID);
+                    cbFavorite.Checked = fav?.IsFavorite ?? false;
+                    txbNote.Text = fav?.Note ?? "";
+                }
+                ShowFavoriteStatus(cbFavorite.Checked);
+                SetControlHeightByCurrectText();
+            }
+            finally
+            {
+                isLoadingNote = false;
+            }
+        }
+
+        private void SaveFavorite()
+        {
+            noteTimer.Stop();
+            using (var Database = new DB())
+            {
+                var fav = Database.Favorites.FirstOrDefault(f => f.UserID == CurrentUser.UserID && f.MessageID == MessageID);
+                bool needed = cbFavorite.Checked || !string.IsNullOrWhiteSpace(txbNote.Text);
+
+                if (!needed)
+                {
+                    if (fav != null) Database.Favorites.Remove(fav);
+                }
+                else
+                {
+                    if (fav == null)
+                    {
+                        fav = new JournalDB.Favorite() { UserID = CurrentUser.UserID, MessageID = MessageID };
+                        Database.Favorites.Add(fav);
+                    }
+                    fav.IsFavorite = cbFavorite.Checked;
+                    fav.Note = txbNote.Text;
+                }
+                Database.SaveChanges();
+            }
+        }
+
+        private static int MeasureTextBoxHeight(System.Windows.Forms.TextBox box, int minHeight)
+        {
+            string text = box.Text;
+            // пустую последнюю строку MeasureText не считает
+            if (text.Length == 0 || text.EndsWith("\n")) text += "x";
+            Size size = TextRenderer.MeasureText(text, box.Font,
+                new Size(box.ClientSize.Width, int.MaxValue),
+                TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl);
+            return Math.Max(size.Height + 10, minHeight);
         }
 
         private void TxbText_MouseWheel(object? sender, MouseEventArgs e)
@@ -270,9 +392,24 @@ namespace JournalApp.UserControls
 
         public void SetControlHeightByCurrectText()
         {
-            Size size = TextRenderer.MeasureText(txbText.Text, txbText.Font, new Size((int)(txbText.ClientSize.Width * 0.9), int.MaxValue), TextFormatFlags.WordBreak);
-            txbText.Height = Math.Max(size.Height + (_ReadOnly ? 0 : 24), 48);
-            this.Height = txbText.Top + txbText.Height + 16;
+            // 1. основной текст
+            txbText.Height = MeasureTextBoxHeight(txbText, 48);
+            int bottom = txbText.Top + txbText.Height;
+
+            // 2. заметка: есть звёздочка, есть текст или в ней сейчас курсор
+            bool showNote = cbFavorite.Checked || txbNote.TextLength > 0 || txbNote.Focused;
+            lblNote.Visible = showNote;
+            txbNote.Visible = showNote;
+            if (showNote)
+            {
+                lblNote.Top = bottom + 8;
+                txbNote.Top = lblNote.Top + lblNote.PreferredHeight + 2;
+                txbNote.Height = MeasureTextBoxHeight(txbNote, 30);
+                bottom = txbNote.Top + txbNote.Height;
+            }
+
+            // 3. высота всего контрола
+            this.Height = bottom + 16;
         }
 
         private void lvFiles_DoubleClick(object sender, EventArgs e)
@@ -485,15 +622,46 @@ namespace JournalApp.UserControls
         private void MessageRecordControl_Paint(object sender, PaintEventArgs e)
         {
             ControlPaint.DrawBorder(e.Graphics, ClientRectangle, CurrentPalette.MessageBorderColor, CurrentPalette.MessageBorderStyle);// ButtonBorderStyle.Solid);
+
+            if (cbFavorite.Checked) // жёлтая полоска слева
+            {
+                using (var brush = new SolidBrush(Color.FromArgb(245, 179, 1)))
+                    e.Graphics.FillRectangle(brush, 0, 0, 4, Height);
+            }
         }
 
         private void FreeResources()
         {
+            if (noteTimer.Enabled) SaveFavorite(); // не теряем недописанное
+            noteTimer.Dispose();
             txbText.GotFocus -= TxbText_GotFocus;
             txbText.MouseWheel -= TxbText_MouseWheel;
             imageList.Dispose();
         }
 
+        private void cbFavorite_CheckedChanged(object sender, EventArgs e)
+        {
+            ShowFavoriteStatus(cbFavorite.Checked);
+            if (isLoadingNote) return;
+
+            SaveFavorite();
+            SetControlHeightByCurrectText();
+            Invalidate();
+            if (cbFavorite.Checked) txbNote.Focus();
+        }
+        public void ShowFavoriteStatus(bool isFavorite)
+        {
+            if (isFavorite)
+            {
+                cbFavorite.Image = Properties.Resources.favorite_checked;
+                cbFavorite.ImageAlign = ContentAlignment.MiddleCenter;
+            }
+            else
+            {
+                cbFavorite.Image = Properties.Resources.favorite_unchecked;
+                cbFavorite.ImageAlign = ContentAlignment.MiddleCenter;
+            }
+        }
     }
 
     public static class FileIconHelper

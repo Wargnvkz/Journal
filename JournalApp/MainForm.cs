@@ -1,3 +1,4 @@
+using JournalApp.Classes;
 using JournalApp.SettingsForms;
 using JournalApp.UserControls;
 using JournalDB;
@@ -8,17 +9,15 @@ namespace JournalApp
     public partial class MainForm : Form
     {
         int LoggedUserID;
-        FormData CurrentData = new FormData();
         Shift StartShift = new Shift();
-        public MainForm(int UserID)
+        public MainForm()
         {
             InitializeComponent();
             Text = $"Журналы (v.{AppVersion.GetVersion()})";
             using (var db = new DB())
             {
-                LoggedUserID = UserID;
-                var LoggedUser = db.Users.Where(u => u.UserID == UserID).First();
-                CurrentData.CurrentUserID = UserID;
+                LoggedUserID = CurrentUser.UserID;
+                var LoggedUser = db.Users.Where(u => u.UserID == CurrentUser.UserID).First();
                 if (LoggedUser != null && LoggedUser.UserTypes != null && LoggedUser.UserTypes.Count > 0)
                     tsmiSettings.Visible = (LoggedUser.UserTypes?.Count(ut => ut.UserTypeID == 1) ?? 0) > 0;
                 else
@@ -124,7 +123,7 @@ namespace JournalApp
                 var JournalTypeUserTypeRights = (from u in db.Users
                                                  from ut in u.UserTypes
                                                  join jtutr in db.JournalTypeUserTypeRights on ut.UserTypeID equals jtutr.UserTypeID
-                                                 where u.UserID == CurrentData.CurrentUserID
+                                                 where u.UserID == CurrentUser.UserID
                                                  select jtutr).ToList();
                 var journalTypeToRights = new Dictionary<int, int>();
                 var journalTypeGroup = JournalTypeUserTypeRights.GroupBy(j => j.JournalTypeID);
@@ -161,7 +160,7 @@ namespace JournalApp
                 if (tsmiJournal.Tag is JournalType journal)
                 {
                     //TODO: Открыть окно сообщений этого журнала
-                    ShowNewForm<JournalMessages>(new JournalMessages.Parameters() { UserID = CurrentData.CurrentUserID, JournalTypeID = journal.JournalTypeID, ProductionShiftActive = journal.ProductionShiftActive });
+                    ShowNewForm<JournalMessages>(new JournalMessages.Parameters() { UserID = CurrentUser.UserID, JournalTypeID = journal.JournalTypeID, ProductionShiftActive = journal.ProductionShiftActive });
                 }
             }
         }
