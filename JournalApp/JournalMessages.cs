@@ -141,12 +141,10 @@ namespace JournalApp
                 var now = DateTime.Now;
                 using (var Database = new DB())
                 {
-                    var msglist = Database.Messages.Where(msg => msg.JournalTypeID == parameters.JournalTypeID).ToList();
+                    var start = SelectedStartShift.ShiftStartsAt();
+                    var end = SelectedEndShiftIncluded.ShiftEndsAt();
+                    var msglist = Database.Messages.Where(msg => msg.JournalTypeID == parameters.JournalTypeID && start <= msg.CreatingDate && end >= msg.CreatingDate).ToList();
                     var msgcurrent = msglist.FindAll(m =>
-                        SelectedStartShift.ShiftStartsAt() < m.CreatingDate
-                        &&
-                        SelectedEndShiftIncluded.ShiftEndsAt() > m.CreatingDate
-                        &&
                         (
                             CurrentFilter.UserID > 0
                             ?
