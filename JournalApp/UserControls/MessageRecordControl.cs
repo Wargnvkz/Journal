@@ -56,7 +56,6 @@ namespace JournalApp.UserControls
             {
                 _ReadOnly = value;
                 VisualizeReadonlyStatus(_ReadOnly);
-                Refresh();
             }
         }
         private bool _AllowedToPin;
@@ -67,7 +66,6 @@ namespace JournalApp.UserControls
             {
                 _AllowedToPin = value;
                 VisualizePinStatus(_AllowedToPin);
-                Refresh();
             }
         }
         public MessageRecordControl(JournalDB.Message msg, bool isPinned, ThemePalette palette, bool isFavorite = false)
@@ -251,8 +249,11 @@ namespace JournalApp.UserControls
 
                     lvFiles.Items.Clear();
                     lvFiles.LargeImageList = imageList; // Привязываем ImageList к ListView
-                    var files = Database.MessageFiles.Where(airf => airf.MessageID == MessageID).ToList();
-                    for (int i = 0; i < files.Count(); i++)
+                    var files = Database.MessageFiles
+                        .Where(airf => airf.MessageID == MessageID)
+                        .Select(f => new { f.MessageFileID, f.Filename })
+                        .ToList();
+                    /*for (int i = 0; i < files.Count(); i++)
                     {
                         var fileName = String.IsNullOrWhiteSpace(files[i].Filename) ? $"{i}.jpg" : files[i].Filename;
                         Icon fileIcon = FileIconHelper.GetIconByExtension(Path.GetExtension(fileName));// Icon.ExtractAssociatedIcon(fileName);
@@ -268,6 +269,22 @@ namespace JournalApp.UserControls
                         };
                         lvi.Tag = files[i].MessageFileID;
                         lvFiles.Items.Add(lvi);
+                    }*/
+                    for (int i = 0; i < files.Count; i++)
+                    {
+                        var fileName = string.IsNullOrWhiteSpace(files[i].Filename) ? $"{i}.jpg" : files[i].Filename;
+                        var ext = Path.GetExtension(fileName).ToLowerInvariant();
+                        var key = string.IsNullOrEmpty(ext) ? "_noext" : ext;
+
+                        if (!imageList.Images.ContainsKey(key))
+                            imageList.Images.Add(key, FileIconHelper.GetIconBitmapByExtension(ext));
+
+                        lvFiles.Items.Add(new ListViewItem
+                        {
+                            Text = fileName,
+                            ImageKey = key,
+                            Tag = files[i].MessageFileID
+                        });
                     }
                     SetElementsPosition();
                 }
@@ -619,6 +636,18 @@ namespace JournalApp.UserControls
             }
         }
 
+        public void UpdateFrom(JournalDB.Message msg)
+        {
+            isRefreshing = true;          // чтобы не запускать таймер сохранения
+            try
+            {
+                if (txbText.Text != msg.MessageText && !txbText.Focused)
+                    txbText.Text = msg.MessageText;
+                cbPin.Checked = msg.IsPinned;
+            }
+            finally { isRefreshing = false; }
+        }
+
         private void MessageRecordControl_Paint(object sender, PaintEventArgs e)
         {
             ControlPaint.DrawBorder(e.Graphics, ClientRectangle, CurrentPalette.MessageBorderColor, CurrentPalette.MessageBorderStyle);// ButtonBorderStyle.Solid);
@@ -664,7 +693,7 @@ namespace JournalApp.UserControls
         }
     }
 
-    public static class FileIconHelper
+    /*public static class FileIconHelper
     {
         [DllImport("shell32.dll", CharSet = CharSet.Auto)]
         private static extern IntPtr SHGetFileInfo(string pszPath, uint dwFileAttributes, ref SHFILEINFO psfi, uint cbFileInfo, uint uFlags);
@@ -694,6 +723,52 @@ namespace JournalApp.UserControls
                 return Icon.FromHandle(shinfo.hIcon);
             }
             return SystemIcons.Application; // Если иконку не нашли, даём стандартную
+        }
+    }*/
+    public static class FileIconHelper
+    {
+        [DllImport("shell32.dll", CharSet = CharSet.Auto)]
+        private static extern IntPtr SHGetFileInfo(string pszPath, uint dwFileAttributes,
+            ref SHFILEINFO psfi, uint cbFileInfo, uint uFlags);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool DestroyIcon(IntPtr hIcon);
+
+        private const uint SHGFI_ICON = 0x100;
+        private const uint SHGFI_USEFILEATTRIBUTES = 0x10;
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
+        private struct SHFILEINFO
+        {
+            public IntPtr hIcon;
+            public int iIcon;
+            public uint dwAttributes;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string szDisplayName;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)] public string szTypeName;
+        }
+
+        private static readonly Dictionary<string, Bitmap> _cache = new Dictionary<string, Bitmap>();
+
+        public static Bitmap GetIconBitmapByExtension(string extension)
+        {
+            extension = (extension ?? "").ToLowerInvariant();
+            if (_cache.TryGetValue(extension, out var cached)) return cached;
+
+            var shinfo = new SHFILEINFO();
+            IntPtr res = SHGetFileInfo(extension, 0, ref shinfo, (uint)Marshal.SizeOf(shinfo),
+                                       SHGFI_ICON | SHGFI_USEFILEATTRIBUTES);
+            Bitmap bmp;
+            if (res != IntPtr.Zero && shinfo.hIcon != IntPtr.Zero)
+            {
+                try { using (var icon = Icon.FromHandle(shinfo.hIcon)) bmp = icon.ToBitmap(); }
+                finally { DestroyIcon(shinfo.hIcon); }
+            }
+            else
+            {
+                bmp = SystemIcons.Application.ToBitmap();
+            }
+            _cache[extension] = bmp;
+            return bmp;
         }
     }
 }

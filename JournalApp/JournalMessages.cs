@@ -70,6 +70,12 @@ namespace JournalApp
 
             // Refresh();
         }
+        private void Log(string stage, Stopwatch sw)
+        {
+            var path = Path.Combine(Path.GetTempPath(), $"journal_perf_{parameters?.JournalTypeID}_{DateTime.Now:yyyyMMdd}.log");
+            File.AppendAllText(path, $"{DateTime.Now:HH:mm:ss.fff} {stage}: {sw.ElapsedMilliseconds} ms{Environment.NewLine}");
+            sw.Restart();
+        }
 
         public void Prepare()
         {
@@ -119,7 +125,8 @@ namespace JournalApp
 
         public override void Refresh()
         {
-            base.Refresh();
+            var sw = Stopwatch.StartNew();
+            base.Refresh(); Log("base.Refresh", sw);
             try
             {
                 Cursor = Cursors.WaitCursor;
@@ -130,7 +137,7 @@ namespace JournalApp
 
                 this.AutoScaleMode = AutoScaleMode.None;
                 this.AutoScaleMode = AutoScaleMode.Font;
-                this.PerformAutoScale();
+                this.PerformAutoScale(); Log("autoscale", sw);
 
                 this.BackColor = CurrentPalette.BackgroundForm;
                 splitContainer1.BackColor = CurrentPalette.BackgroundSplitContainer;
@@ -237,16 +244,20 @@ namespace JournalApp
                             )
                         );
                     }
+                    Log("sql + filters. FillList Start", sw);
+
                     FillList(ref tlpMessagesCurrent, msgcurrent, false);
+                    Log("FillList current", sw);
                     var pinnedMessages = msgpinned.Where(m => m.IsPinned);
                     bool showallMessages = cbFullPinned.Checked;
                     var visibleMessages = showallMessages ? pinnedMessages : pinnedMessages.Where(m => m.StartPin <= now && m.StopPin >= now);
                     FillList(ref tlpMessagesPermanent, visibleMessages.ToList(), true);
+                    Log("FillList pinned", sw);
 
 
                     Application.DoEvents();
                     ResizeLayoutControls();
-
+                    Log("DoEvents + Resize", sw);
 
 
 
@@ -302,10 +313,10 @@ namespace JournalApp
                         cbFilterUserPinned.ValueMember = "UserID";
                         cbFilterUserPinned.SelectedIndex = UserPositionIndex;
                     }
-
+                    Log("combos", sw);
 
                     tlpMessagesPermanent.PerformLayout();
-                    tlpMessagesCurrent.PerformLayout();
+                    tlpMessagesCurrent.PerformLayout(); Log("PerformLayout", sw);
                     // Восстанавливаем позицию прокрутки
                     tlpMessagesCurrent.VerticalScroll.Value = Math.Min(scrollPosition, tlpMessagesCurrent.VerticalScroll.Maximum);
                     if (newMsgID != null)
@@ -370,6 +381,7 @@ namespace JournalApp
 
         private void FillList(ref TableLayoutPanel layoutPanel, List<JournalDB.Message> messagelist, bool pinned)
         {
+            var sw = Stopwatch.StartNew();
             var now = DateTime.Now;
             layoutPanel.SuspendLayout();
 
@@ -389,7 +401,7 @@ namespace JournalApp
                 .Where(m => m.IsPinned == pinned)
                 .OrderByDescending(m => m.CreatingDate)
                 .GroupBy(m => new { m.Shift.ShiftDate, m.Shift.IsNight });
-
+            Log("   - shift group", sw);
             foreach (var msgGroup in messageGroups)
             {
                 var shift = new Shift(msgGroup.Key.ShiftDate, msgGroup.Key.IsNight);
@@ -412,7 +424,7 @@ namespace JournalApp
                     };
                     newControls.Add(dateLabel);
                 }
-
+                Log($"   - group:{msgGroup.Key.ShiftDate.ToShortDateString()}{(msgGroup.Key.IsNight ? "Н" : "Д")}", sw);
                 foreach (var msg in msgGroup)
                 {
                     MessageRecordControl mrControl;
@@ -421,6 +433,7 @@ namespace JournalApp
                     {
                         // Используем существующий
                         mrControl = existingControl;
+                        mrControl.UpdateFrom(msg);
                     }
                     else
                     {
@@ -450,9 +463,10 @@ namespace JournalApp
 
                     newControls.Add(mrControl);
                     usedControls.Add(mrControl);
+                    Log($"   - message: {msg.MessageID}", sw);
                 }
             }
-
+            Log("   - groups", sw);
             // Удаляем старые контролы, которых больше нет
             foreach (Control ctrl in layoutPanel.Controls.Cast<Control>().ToList())
             {
@@ -461,36 +475,15 @@ namespace JournalApp
                     ctrl.Dispose();
                 }
             }
+            Log("   - starting rebuild panel", sw);
 
             RebuildLayoutPanel(ref layoutPanel, newControls);
-
-            /*
-            // Полная очистка панели и строк
-            layoutPanel.Controls.Clear();
-            layoutPanel.RowCount = 0;
-            while (layoutPanel.RowStyles.Count > 0)
-                layoutPanel.RowStyles.RemoveAt(0);
-            // ХАК-принудительный сброс
-            layoutPanel.GrowStyle = TableLayoutPanelGrowStyle.FixedSize;
-            layoutPanel.AutoScroll = false;
-            // Хак: меняем GrowStyle, чтобы TableLayoutPanel принудительно пересоздал внутреннюю матрицу
-            layoutPanel.ColumnCount = 1; // на всякий случай
-            layoutPanel.AutoScroll = true;
-
-            // Добавляем всё по-новому
-            foreach (var ctrl in newControls)
-            {
-                layoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-                layoutPanel.Controls.Add(ctrl, 0, layoutPanel.RowCount++);
-            }
-            layoutPanel.GrowStyle = TableLayoutPanelGrowStyle.AddRows;
-
-            layoutPanel.ResumeLayout(true);
-            layoutPanel.PerformLayout();
-            */
+            Log("   - rebuild panel", sw);
         }
         private void RebuildLayoutPanel(ref TableLayoutPanel LayoutPnl, List<Control> newControls)
         {
+            var sw = Stopwatch.StartNew();
+            var oldPanel = LayoutPnl;
             var parent = LayoutPnl.Parent;
             var index = parent.Controls.GetChildIndex(LayoutPnl);
 
@@ -512,208 +505,21 @@ namespace JournalApp
                 newPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
                 newPanel.Controls.Add(ctrl, 0, row++);
             }
+            Log("      - add controls", sw);
             newPanel.ResumeLayout(true);
-
+            Log("      - ResumeLayout", sw);
             // Заменяем старую панель на новую
             parent.Controls.RemoveAt(index);
+            Log("      - remove at index", sw);
             parent.Controls.Add(newPanel);
+            Log("      - add panel", sw);
             parent.Controls.SetChildIndex(newPanel, index);
-
+            Log("      - Set child index", sw);
+            oldPanel.Dispose();            // новое
             // Можно сохранить ссылку, если layoutPanel — это поле класса
             LayoutPnl = newPanel;
         }
 
-
-        /*private void FillList(TableLayoutPanel layoutPanel, List<JournalDB.Message> messagelist, bool pinned)
-        {
-            var now = DateTime.Now;
-            layoutPanel.SuspendLayout();
-
-            // Собираем список текущих MessageID
-            var existingMessages = layoutPanel.Controls
-                .OfType<MessageRecordControl>()
-                .ToDictionary(m => m.MessageID);
-
-            // Контролы, которые будут оставлены
-            var usedControls = new HashSet<Control>();
-
-            // Группировка по сменам
-            var messageGroups = messagelist
-                .Where(m => m.IsPinned == pinned)
-                .OrderByDescending(m => m.CreatingDate)
-                .GroupBy(m => new { m.Shift.ShiftDate, m.Shift.IsNight });
-
-            // Временная панель для добавления новых контролов
-            var newControls = new List<Control>();
-
-            foreach (var msgGroup in messageGroups)
-            {
-                var shift = new Shift(msgGroup.Key.ShiftDate, msgGroup.Key.IsNight);
-
-                // Добавим заголовок смены
-                if (!pinned)
-                {
-                    var dateLabel = new Label
-                    {
-                        Text = parameters.ProductionShiftActive
-                            ? $"Смена {shift.GetShiftNumber()}: {shift.ShiftDate:dd-MM-yyyy} {(shift.IsNight ? "Н" : "Д")}"
-                            : $"Дата: {shift.ShiftDate:dd-MM-yyyy}",
-                        BackColor = CurrentPalette.BackgroundDateLabel,
-                        TextAlign = ContentAlignment.MiddleCenter,
-                        Height = 36,
-                        Margin = DateLabelMargin,
-                        Font = DateLabelFont,
-                        AutoSize = false,
-                        //Dock = DockStyle.Top
-                    };
-                    newControls.Add(dateLabel);
-                }
-
-                foreach (var msg in msgGroup)
-                {
-                    MessageRecordControl mrControl;
-
-                    if (existingMessages.TryGetValue(msg.MessageID, out var existingControl))
-                    {
-                        // Повторно используем уже существующий
-                        mrControl = existingControl;
-                    }
-                    else
-                    {
-                        // Новый контрол
-                        mrControl = new MessageRecordControl(msg, pinned, CurrentPalette);
-                        mrControl.OnDelete += MrControl_OnDeleteRecord;
-                        mrControl.OnChange += MrControl_OnChange;
-                    }
-
-                    // Обновление свойств
-                    var msgShift = new Shift(msg.CreatingDate);
-                    var canWrite = msg.UserID == parameters.UserID
-                                   && AllowWrite
-                                   && (
-                                       parameters.ProductionShiftActive
-                                       ? msgShift.GetShiftStartDateTime() < now
-                                         && msgShift.NextShift().GetShiftStartDateTime().AddMinutes(AllowToEditRecordAfterShift) > now
-                                       : msg.CreatingDate.Date == now.Date
-                                   );
-
-                    mrControl.ReadOnly = !canWrite;
-                    mrControl.AllowedToPin = AllowPin;
-                    mrControl.Margin = MessagePadding;
-
-                    newControls.Add(mrControl);
-                    usedControls.Add(mrControl); // помечаем как используемый
-                }
-            }
-
-            // Удаляем контролы, которых больше нет
-            foreach (Control ctrl in layoutPanel.Controls.Cast<Control>().ToList())
-            {
-                if (!usedControls.Contains(ctrl))
-                {
-                    ctrl.Dispose();
-                    layoutPanel.Controls.Remove(ctrl);
-                }
-            }
-
-            // Очищаем и добавляем все в правильном порядке
-            layoutPanel.Controls.Clear();
-            layoutPanel.RowCount = 0;
-            foreach (var ctrl in newControls)
-            {
-                layoutPanel.Controls.Add(ctrl, 0, layoutPanel.RowCount++);
-            }
-
-            // Обновляем стили строк
-            layoutPanel.RowStyles.Clear();
-            for (int i = 0; i < layoutPanel.RowCount; i++)
-            {
-                layoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            }
-
-            layoutPanel.ResumeLayout(true);
-        }*/
-
-        /*private void FillNewList(TableLayoutPanel layoutPanel, List<JournalDB.Message> messagelist, bool Pinned)
-        {
-            var now = DateTime.Now;
-            foreach (Control ctrl in layoutPanel.Controls)
-            {
-                ctrl.Dispose();
-            }
-            layoutPanel.Controls.Clear();
-            layoutPanel.RowCount = 0;
-            //MessageRecordControl LastMsgRec = null;
-            var messageShiftGroup = messagelist.Where(m => m.IsPinned == Pinned).OrderByDescending(m => m.CreatingDate).GroupBy(m => new { m.Shift.ShiftDate, m.Shift.IsNight });
-            foreach (var msgGroup in messageShiftGroup)
-            {
-                var shift = new Shift(msgGroup.Key.ShiftDate, msgGroup.Key.IsNight);
-
-                if (!Pinned)
-                {
-                    var dateLabel = new Label();
-                    //TODO:Заменить номер журнала на проверку JournalType.ProductionShiftActive
-                    if (parameters.ProductionShiftActive)
-                    {
-                        dateLabel.Text = $"Смена {shift.GetShiftNumber()}: {shift.ShiftDate:dd-MM-yyyy} {(!shift.IsNight ? "Д" : "Н")}";
-                    }
-                    else
-                    {
-                        dateLabel.Text = $"Дата: {shift.ShiftDate:dd-MM-yyyy}";
-
-                    }
-                    dateLabel.BackColor = CurrentPalette.BackgroundDateLabel;
-                    dateLabel.TextAlign = ContentAlignment.MiddleCenter;
-                    dateLabel.Height = 36;// 24;
-                    dateLabel.Margin = new Padding(10, 10, 10, 10);
-                    dateLabel.Font = new Font(dateLabel.Font.FontFamily, 14);//12
-                    layoutPanel.Controls.Add(dateLabel, 0, layoutPanel.RowCount);
-                    layoutPanel.RowCount++;
-                }
-                var msglist = msgGroup.ToList();
-
-                for (int i = 0; i < msglist.Count; i++)
-                {
-                    var mrControl = new MessageRecordControl(msglist[i], Pinned, CurrentPalette);
-                    var msgShift = new Shift(msglist[i].CreatingDate);
-                    //TODO:Заменить номер журнала на проверку JournalType.ProductionShiftActive
-                    //var CanWrite = msglist[i].UserID != parameters.UserID || !AllowWrite || !(msgShift.GetShiftStartDateTime() < now && msgShift.NextShift().GetShiftStartDateTime().AddMinutes(AllowToEditRecordAfterShift) > now);
-                    var CanWrite =
-                            msglist[i].UserID == parameters.UserID
-                        &&
-                            AllowWrite
-                        &&
-                            (
-                                parameters.ProductionShiftActive
-                                ?
-                                    (
-                                        msgShift.GetShiftStartDateTime() < now
-                                    &&
-                                        msgShift.NextShift().GetShiftStartDateTime().AddMinutes(AllowToEditRecordAfterShift) > now
-                                    )
-                                :
-                                msglist[i].CreatingDate.Date == now.Date
-                            )
-                        ;
-                    mrControl.ReadOnly = !CanWrite;
-                    mrControl.AllowedToPin = AllowPin;
-                    mrControl.OnDelete += MrControl_OnDeleteRecord;
-                    mrControl.OnChange += MrControl_OnChange;
-                    mrControl.Margin = new Padding(20, 5, 5, 5);
-                    layoutPanel.Controls.Add(mrControl, 0, layoutPanel.RowCount);
-                    layoutPanel.RowCount++;
-                    //if (!CanWrite) LastMsgRec = mrControl;
-                }
-            }
-            for (int i = 0; i < layoutPanel.RowStyles.Count; i++)
-            {
-                layoutPanel.RowStyles[i].SizeType = SizeType.AutoSize;
-
-            }
-            //if (LastMsgRec != null)
-            //    LastMsgRec.Focus();
-        }
-        */
         private void MrControl_OnChange(MessageRecordControl sender, int MessageID)
         {
             Refresh();
